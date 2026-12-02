@@ -80,12 +80,15 @@
   // A stale photo's result is discarded by the UI; serialize inference so
   // repeated photo/mode changes never run the same WASM session concurrently.
   let pending=Promise.resolve(),latest=0,lastSource,lastFast,lastPoints;
-  window.PillObjectDetector={detect(source,{fast=false,confidence=.25}={}){
-    const threshold=Number.isFinite(confidence)?Math.max(.12,Math.min(.8,confidence)):.25;
+  window.PillObjectDetector={detect(source,{fast=false,confidence=.5}={}){
+    const threshold=Number.isFinite(confidence)?Math.max(.12,Math.min(.8,confidence)):.5;
     const select=points=>{
       const accepted=points.filter(p=>p.score>=threshold).map(p=>({...p}));
       const areas=accepted.map(p=>p.area).sort((a,b)=>a-b),typical=areas[Math.floor(areas.length/2)];
-      return accepted.map(p=>({...p,uncertain:p.uncertain || (typical && p.area<typical*.3)}));
+      // Small, low-confidence fragments are often tray rims or highlights.
+      // Use the median of this photo, never a fixed expected pill count.
+      return accepted.filter(p=>!(accepted.length>=5 && p.score<.5 && p.area<typical*.3))
+        .map(p=>({...p,uncertain:p.uncertain || (typical && p.area<typical*.3)}));
     };
     const request=++latest;
     const run=pending.then(async()=>{
