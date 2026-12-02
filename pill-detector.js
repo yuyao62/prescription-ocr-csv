@@ -84,11 +84,26 @@
     const threshold=Number.isFinite(confidence)?Math.max(.12,Math.min(.8,confidence)):.5;
     const select=points=>{
       const accepted=points.filter(p=>p.score>=threshold).map(p=>({...p}));
-      const areas=accepted.map(p=>p.area).sort((a,b)=>a-b),typical=areas[Math.floor(areas.length/2)];
-      // Small, low-confidence fragments are often tray rims or highlights.
-      // Use the median of this photo, never a fixed expected pill count.
-      return accepted.filter(p=>!(accepted.length>=5 && p.score<.5 && p.area<typical*.3))
-        .map(p=>({...p,uncertain:p.uncertain || (typical && p.area<typical*.3)}));
+      // Estimate size from solid detections before applying the user's slider.
+      // Otherwise lowering confidence can let many tiny rim fragments redefine
+      // the reference size. Compare like classes so capsules retain their shape.
+      const reference=kind=>{
+        const same=points.filter(p=>p.kind===kind && p.score>=.5 &&
+          Math.max((p.x1-p.x0)/(p.y1-p.y0),(p.y1-p.y0)/(p.x1-p.x0))<=3.5);
+        const areas=same.map(p=>p.area).sort((a,b)=>a-b);
+        return areas.length>=5 ? areas[Math.floor(areas.length/2)] : 0;
+      };
+      const typical={tablet:reference('tablet'),capsule:reference('capsule')};
+      return accepted.filter(p=>{
+        const area=typical[p.kind];
+        if(!area)return true;
+        const aspect=Math.max((p.x1-p.x0)/(p.y1-p.y0),(p.y1-p.y0)/(p.x1-p.x0));
+        // A small highlight is not a whole object, even at high model confidence.
+        if(p.area<area*.22)return false;
+        if(p.area<area*.55 && aspect>(p.kind==='tablet'?2.2:4))return false;
+        return !(p.score<.5 && p.area<area*.35);
+      }).map(p=>({...p,uncertain:p.uncertain ||
+        Boolean(typical[p.kind] && p.area<typical[p.kind]*.55)}));
     };
     const request=++latest;
     const run=pending.then(async()=>{
