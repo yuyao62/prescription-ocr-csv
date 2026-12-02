@@ -77,6 +77,38 @@
       tensor.dispose();if(output)for(const value of Object.values(output))value.dispose();
     }
   }
+  // Verify small white-tablet candidates against the solid interiors of
+  // ordinary tablets in this image. Do not apply this rule to colored mixtures.
+  function verifyWhiteInteriors(source,points){
+    const tablets=points.filter(p=>p.kind==='tablet' && p.score>=.5);
+    if(tablets.length<5)return points;
+    const median=values=>values.sort((a,b)=>a-b)[Math.floor(values.length/2)];
+    const area=median(tablets.map(p=>p.area));
+    const anchors=tablets.filter(p=>p.area>=area*.65 && p.area<=area*1.6);
+    if(anchors.length<5)return points;
+    const ctx=source.getContext('2d',{willReadFrequently:true});
+    const {data}=ctx.getImageData(0,0,source.width,source.height);
+    const sample=p=>{
+      const values=[],colors=[];
+      for(let iy=-3;iy<=3;iy++)for(let ix=-3;ix<=3;ix++){
+        if(ix*ix+iy*iy>9)continue;
+        const x=Math.max(0,Math.min(source.width-1,Math.round(p.x+ix*(p.x1-p.x0)*.1)));
+        const y=Math.max(0,Math.min(source.height-1,Math.round(p.y+iy*(p.y1-p.y0)*.1)));
+        const i=(y*source.width+x)*4,r=data[i],g=data[i+1],b=data[i+2];
+        values.push((r+g+b)/3);colors.push(Math.max(r,g,b)-Math.min(r,g,b));
+      }
+      return {values,light:median(values.slice()),chroma:median(colors)};
+    };
+    const refs=anchors.map(sample),light=median(refs.map(p=>p.light));
+    if(light<145 || refs.some(p=>p.chroma>35) ||
+      refs.filter(p=>Math.abs(p.light-light)>35).length>refs.length*.2)return points;
+    return points.filter(p=>{
+      if(p.kind!=='tablet' || p.area>=area*.65)return true;
+      const patch=sample(p),solid=patch.values.filter(v=>v>=light-40).length/patch.values.length;
+      // Narrow silver highlights have a bright line but no solid tablet face.
+      return solid>=.65;
+    });
+  }
   // A stale photo's result is discarded by the UI; serialize inference so
   // repeated photo/mode changes never run the same WASM session concurrently.
   let pending=Promise.resolve(),latest=0,lastSource,lastFast,lastPoints;
@@ -111,7 +143,7 @@
       // The input canvas is immutable; return copies so manual edits cannot
       // alter the cached automatic results used by the reset button.
       if(source===lastSource&&fast===lastFast&&lastPoints)return select(lastPoints);
-      const points=await detect(source,fast);
+      const points=verifyWhiteInteriors(source,await detect(source,fast));
       lastSource=source;lastFast=fast;lastPoints=points;
       return select(points);
     });
