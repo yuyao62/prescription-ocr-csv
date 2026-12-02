@@ -68,12 +68,12 @@
     </div>
     <div class="pill-settings">
       <label>辨識模式 <select id="pillMode"><option value="ai">AI 藥錠／膠囊（標準）</option><option value="ai-fast">快速 AI（較易漏判，請核對）</option><option value="auto">舊版辨識（顏色／亮度）</option><option value="metal">白色藥錠／金屬藥盤</option><option value="color">彩色膠囊／金屬藥盤</option><option value="background">單色背景／白色藥錠</option></select></label>
-      <label id="pillConfidenceLabel">AI 篩選門檻 <input id="pillConfidence" type="range" min="12" max="65" step="1" value="25"><output id="pillConfidenceValue">25%</output></label>
+      <label id="pillConfidenceLabel">AI 篩選門檻 <input id="pillConfidence" type="range" min="12" max="65" step="1" value="50"><output id="pillConfidenceValue">50%</output></label>
       <label>背景差異 <input id="pillThreshold" type="range" min="20" max="160" value="58"><output id="pillThresholdValue">58</output></label>
       <label>最小面積 <input id="pillMinArea" type="range" min="25" max="2000" step="25" value="150"><output id="pillMinAreaValue">150</output></label>
     </div>
     <p class="hint">AI 模式會自動判斷完整藥錠或膠囊，雙色不分開計數；橘色點是信心較低的候選，請優先核對。標準模型約 39 MB；快速模型約 5 MB，但較容易漏判或重複，需人工核對。支援快取時模型會留在瀏覽器供下次使用，照片不會上傳。AI 模式可直接點標記刪除、點空白補一顆；樣本校準、背景差異與最小面積僅適用於舊版模式。自動結果不準時，可調整模式、背景差異及最小面積，或按「圈選一顆校準」，依序點一顆完整藥錠的左上角、右下角。校準後仍可點標記刪除、點空白補上一顆。金屬盤上的白色藥錠可選「白色藥錠／金屬藥盤」。重疊的藥粒仍需手動核對。</p>
-    <p class="hint">AI 門檻往左：補抓較低信心候選，可能增加誤判；往右：減少誤判，可能漏算。調整不需重跑模型。小於多數候選的標記會以橘點提醒，仍保留供核對。</p>
+    <p class="hint">AI 門檻往左：補抓較低信心候選，可能增加誤判；往右：減少誤判，可能漏算。調整不需重跑模型。預設門檻為 50%，減少低信心誤判；明顯偏小且信心不足的候選會過濾。若漏算，可調低門檻或點照片補點。尺寸偏小但保留的候選會以橘點提醒。</p>
     <label>點照片操作 <select id="pillEditMode"><option value="auto">自動補點／刪點</option><option value="add">只補點（適合相鄰藥錠）</option><option value="remove">只刪點</option></select></label>
     <p id="pillMessage" role="status" aria-live="polite">尚未選擇藥錠照片。</p>
     <canvas class="pill-preview" id="pillPreview" hidden aria-label="藥錠照片與計數標記"></canvas>
@@ -91,7 +91,7 @@
   </section>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
-<script src="pill-detector.js?v=r18"></script>
+<script src="pill-detector.js?v=r19"></script>
 <script>
 (() => {
   'use strict';
