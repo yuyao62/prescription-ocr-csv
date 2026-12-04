@@ -67,13 +67,14 @@
       <label class="button secondary" for="pillGallery">選擇藥錠照片</label><input class="hidden-input" id="pillGallery" type="file" accept="image/*">
     </div>
     <div class="pill-settings">
-      <label>辨識模式 <select id="pillMode"><option value="ai">AI 藥錠／膠囊（標準）</option><option value="ai-fast">快速 AI（較易漏判，請核對）</option><option value="auto">舊版辨識（顏色／亮度）</option><option value="metal">白色藥錠／金屬藥盤</option><option value="color">彩色膠囊／金屬藥盤</option><option value="background">單色背景／白色藥錠</option></select></label>
+      <label>辨識模式 <select id="pillMode"><option value="ai-detail">精細 AI（密集／小藥錠，較慢）</option><option value="ai">AI 藥錠／膠囊（標準）</option><option value="ai-fast">快速 AI（較易漏判，請核對）</option><option value="auto">舊版辨識（顏色／亮度）</option><option value="metal">白色藥錠／金屬藥盤</option><option value="color">彩色膠囊／金屬藥盤</option><option value="background">單色背景／白色藥錠</option></select></label>
+      <label id="pillColorAssistLabel"><input id="pillColorAssist" type="checkbox" checked>補抓彩色藥錠</label>
       <label id="pillConfidenceLabel">AI 篩選門檻 <input id="pillConfidence" type="range" min="12" max="65" step="1" value="50"><output id="pillConfidenceValue">50%</output></label>
       <label>背景差異 <input id="pillThreshold" type="range" min="20" max="160" value="58"><output id="pillThresholdValue">58</output></label>
       <label>最小面積 <input id="pillMinArea" type="range" min="25" max="2000" step="25" value="150"><output id="pillMinAreaValue">150</output></label>
     </div>
     <p class="hint">AI 模式會自動判斷完整藥錠或膠囊，雙色不分開計數；橘色點是信心較低的候選，請優先核對。標準模型約 39 MB；快速模型約 5 MB，但較容易漏判或重複，需人工核對。支援快取時模型會留在瀏覽器供下次使用，照片不會上傳。AI 模式可直接點標記刪除、點空白補一顆；樣本校準、背景差異與最小面積僅適用於舊版模式。自動結果不準時，可調整模式、背景差異及最小面積，或按「圈選一顆校準」，依序點一顆完整藥錠的左上角、右下角。校準後仍可點標記刪除、點空白補上一顆。金屬盤上的白色藥錠可選「白色藥錠／金屬藥盤」。重疊的藥粒仍需手動核對。</p>
-    <p class="hint">AI 門檻往左：補抓較低信心候選，可能增加誤判；往右：減少誤判，可能漏算。調整不需重跑模型。預設門檻為 50%，減少低信心誤判；新增白色藥錠實心區域檢查與盤緣反光篩選：同類藥粒數量足夠時，排除明顯過小及偏小細長的候選；混合尺寸藥粒仍可能漏判，請核對並補點。若漏算，可調低門檻或點照片補點。尺寸偏小但保留的候選會以橘點提醒。</p>
+    <p class="hint">r22：預設使用精細 AI，將照片分區放大後辨識，合併重複標記；需要較久時間。預設開啟「補抓彩色藥錠」，針對模型漏判的彩色藥錠加入橘色候選，並替標記編號方便核對。顏色補抓不受 AI 門檻控制，可取消勾選比較純 AI 結果；有色背景、相接及雙色膠囊仍可能造成誤判。AI 門檻往左：補抓較低信心候選，可能增加誤判；往右：減少誤判，可能漏算。同張照片調整門檻不需重跑模型。預設門檻為 50%，減少低信心誤判；新增白色藥錠實心區域檢查與盤緣反光篩選：同類藥粒數量足夠時，排除明顯過小及偏小細長的候選；混合尺寸藥粒仍可能漏判，請核對並補點。若漏算，可調低門檻或點照片補點。尺寸偏小但保留的候選會以橘點提醒。</p>
     <label>點照片操作 <select id="pillEditMode"><option value="auto">自動補點／刪點</option><option value="add">只補點（適合相鄰藥錠）</option><option value="remove">只刪點</option></select></label>
     <p id="pillMessage" role="status" aria-live="polite">尚未選擇藥錠照片。</p>
     <canvas class="pill-preview" id="pillPreview" hidden aria-label="藥錠照片與計數標記"></canvas>
@@ -91,7 +92,7 @@
   </section>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
-<script src="pill-detector.js?v=r21"></script>
+<script src="pill-detector.js?v=r22"></script>
 <script>
 (() => {
   'use strict';
@@ -462,27 +463,51 @@
     merged.uncertain=merged.filter(c=>typical && !c.colored && c.area>typical*1.65).length;
     return merged;
   }
+  // Color cores supplement model misses; they are candidates, never confirmed counts.
+  // Preserve a whole capsule box, and match cores to AI points one-to-one so
+  // adjacent tablets do not collapse into one candidate during fusion.
+  function supplementColoredPills(image,width,height,markers){
+    const cores=findColoredPills(image,width,height,Math.max(40,width*height*.0003),58);
+    if(cores.length<3)return markers;
+    const typical=median(cores.map(p=>p.area));
+    const colored=cores.filter(p=>p.area>=typical*.35 && p.area<=typical*3);
+    const used=new Set(),result=markers.map(p=>({...p}));
+    for(const p of colored){
+      const radius=Math.sqrt(p.area/Math.PI);
+      // Multicolored capsules must remain one object even with multiple cores.
+      if(markers.some(q=>q.kind==='capsule' && p.x>=q.x0 && p.x<=q.x1 && p.y>=q.y0 && p.y<=q.y1))continue;
+      let best=-1,distance=Infinity;
+      markers.forEach((q,i)=>{
+        const d=Math.hypot(p.x-q.x,p.y-q.y);
+        if(!used.has(i) && d<radius*1.7 && d<distance){best=i;distance=d;}
+      });
+      if(best>=0){used.add(best);continue;}
+      result.push({...p,uncertain:true,origin:'color'});
+    }
+    return result;
+  }
   function drawPills(){
     if(!pillSource)return;const canvas=$('pillPreview'),ctx=canvas.getContext('2d');
     canvas.width=pillSource.width;canvas.height=pillSource.height;ctx.drawImage(pillSource,0,0);
     const radius=Math.max(3,canvas.width*.0075);
-    pillMarkers.forEach(point=>{ctx.beginPath();ctx.arc(point.x,point.y,radius,0,Math.PI*2);ctx.fillStyle=point.uncertain?'#ee9800':'#00c878';ctx.fill();ctx.lineWidth=Math.max(.75,canvas.width*.001);ctx.strokeStyle='rgba(255,255,255,.7)';ctx.stroke();});
+    pillMarkers.forEach((point,index)=>{ctx.beginPath();ctx.arc(point.x,point.y,radius,0,Math.PI*2);ctx.fillStyle=point.uncertain?'#ee9800':'#00c878';ctx.fill();ctx.lineWidth=Math.max(.75,canvas.width*.001);ctx.strokeStyle='rgba(255,255,255,.7)';ctx.stroke();ctx.font=`bold ${Math.max(10,canvas.width*.018)}px sans-serif`;ctx.lineWidth=Math.max(2,canvas.width*.003);ctx.strokeStyle='rgba(0,0,0,.8)';ctx.strokeText(String(index+1),point.x+radius+2,point.y-radius);ctx.fillStyle='#fff';ctx.fillText(String(index+1),point.x+radius+2,point.y-radius);});
     $('pillCount').textContent=`${pillMarkers.length} 顆`;$('pillCsv').disabled=false;$('pillReset').disabled=false;$('pillCalibrate').disabled=false;$('pillUndo').disabled=pillHistory.length===0;canvas.hidden=false;
   }
   let pillAnalysisId=0,pillAnalyzing=false;
   async function analyzePills(){
     if(!pillSource)return;sampleMode=false;sampleCorner=null;$('pillCancelSample').hidden=true;pillCalibration='自動候選，待人工核對';const {width,height}=pillSource,ctx=pillSource.getContext('2d',{willReadFrequently:true});
     const analysisId=++pillAnalysisId,source=pillSource,fast=$('pillMode').value==='ai-fast';
-    if(['ai','ai-fast'].includes($('pillMode').value)){
+    if(['ai-detail','ai','ai-fast'].includes($('pillMode').value)){
       pillAnalyzing=true;pillMarkers=[];pillHistory=[];drawPills();
       $('pillCount').textContent='辨識中…';$('pillCsv').disabled=true;$('pillCalibrate').disabled=true;$('pillReset').disabled=true;
-      pillStatus('正在辨識…首次使用此模式需載入'+(fast?'約 5 MB 快速模型':'約 39 MB 標準模型')+'，支援快取時後續可重用。照片留在手機處理。');
+      pillStatus(($('pillMode').value==='ai-detail'?'正在分區放大辨識，共 5 次比對，需較久時間。':'正在辨識…')+'首次使用此模式需載入'+(fast?'約 5 MB 快速模型':'約 39 MB 標準模型')+'，支援快取時後續可重用。照片留在手機處理。');
       try{
-        const markers=await PillObjectDetector.detect(source,{fast:$('pillMode').value==='ai-fast',confidence:Number($('pillConfidence').value)/100});
+        let markers=await PillObjectDetector.detect(source,{fast:$('pillMode').value==='ai-fast',detailed:$('pillMode').value==='ai-detail',confidence:Number($('pillConfidence').value)/100});
         if(analysisId!==pillAnalysisId)return;
+        if($('pillColorAssist').checked)markers=supplementColoredPills(ctx.getImageData(0,0,width,height).data,width,height,markers);
         pillMarkers=markers;pillCalibration=fast?'快速 AI 候選，較易漏判，待人工核對':'AI 整顆辨識候選，待人工核對';pillHistory=[];drawPills();
         const unsure=markers.filter(p=>p.uncertain).length;
-        pillStatus((fast?'快速模式較易漏判；需要時請改用標準模式複核。':'')+'找到 '+markers.length+' 個候選；'+(unsure?'其中 '+unsure+' 個橘色點信心較低或尺寸偏小，請檢查是否為藥錠、重複或誤判。':'')+'每個圓點代表一個候選物件，請逐顆核對，尤其是相接或重疊處。');
+        pillStatus((fast?'快速模式較易漏判；需要時請改用標準模式複核。':'')+'找到 '+markers.length+' 個候選；'+(unsure?'其中 '+unsure+' 個橘色點信心較低或尺寸偏小，請檢查是否為藥錠、重複或誤判。':'')+(markers.some(p=>p.origin==='color')?'已補抓 '+markers.filter(p=>p.origin==='color').length+' 個彩色候選（橘點）。':'')+'每個編號代表一個候選物件，請逐顆核對，尤其是相接或重疊處。');
       }catch(err){
         if(analysisId!==pillAnalysisId)return;
         pillMarkers=[];drawPills();$('pillCount').textContent='— 顆';$('pillCsv').disabled=true;
@@ -514,8 +539,9 @@
     $(slider).addEventListener('change',analyzePills);
   }
   function updatePillModeUI(){
-    const ai=['ai','ai-fast'].includes($('pillMode').value);
+    const ai=['ai-detail','ai','ai-fast'].includes($('pillMode').value);
     $('pillConfidenceLabel').hidden=!ai;
+    $('pillColorAssistLabel').hidden=!ai;
     $('pillCalibrate').hidden=ai;
     for(const id of ['pillThreshold','pillMinArea'])$(id).closest('label').hidden=ai;
   }
@@ -525,6 +551,10 @@
   $('pillConfidence').oninput=()=>{$('pillConfidenceValue').textContent=$('pillConfidence').value+'%';};
   $('pillConfidence').onchange=()=>{if(pillHistory.length && !confirm('調整門檻會重新產生自動標記，取代本張照片的手動修改。要繼續嗎？')){$('pillConfidence').value=appliedConfidence;$('pillConfidenceValue').textContent=appliedConfidence+'%';return;}appliedConfidence=$('pillConfidence').value;analyzePills();};
   $('pillReset').onclick=analyzePills;
+  $('pillColorAssist').onchange=()=>{
+    if(pillHistory.length && !confirm('切換彩色補抓會取代本張照片的手動修改。要繼續嗎？')){$('pillColorAssist').checked=!$('pillColorAssist').checked;return;}
+    analyzePills();
+  };
 function detectSampleMatches(a,w,h,major,minor,polarity=1,refX=0,refY=0){
  const rgbAt=(x,y)=>{let c=[0,0,0];for(let yy=-3;yy<=3;yy++)for(let xx=-3;xx<=3;xx++){const i=((Math.round(y)+yy)*w+Math.round(x)+xx)*4;for(let k=0;k<3;k++)c[k]+=a[i+k]/49;}return c;};
  const ref=rgbAt(refX,refY),refMean=ref.reduce((x,y)=>x+y)/3;

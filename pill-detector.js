@@ -77,6 +77,25 @@
       tensor.dispose();if(output)for(const value of Object.values(output))value.dispose();
     }
   }
+  async function detectDetailed(source,fast,detailed){
+    const points=await detect(source,fast);
+    if(!detailed)return points;
+    // Overlapping crops enlarge small pills without loading another model.
+    // Reject crop-edge boxes: the complete object is retained in another crop
+    // or the whole-image pass. All inference stays serialized on one session.
+    const width=Math.round(source.width*.6),height=Math.round(source.height*.6);
+    const crop=document.createElement('canvas');crop.width=width;crop.height=height;
+    const ctx=crop.getContext('2d');
+    for(const top of [0,source.height-height])for(const left of [0,source.width-width]){
+      ctx.clearRect(0,0,width,height);ctx.drawImage(source,left,top,width,height,0,0,width,height);
+      const local=await detect(crop,fast);
+      for(const p of local){
+        if(p.x0<3 || p.y0<3 || p.x1>width-3 || p.y1>height-3)continue;
+        points.push({...p,x0:p.x0+left,x1:p.x1+left,y0:p.y0+top,y1:p.y1+top,x:p.x+left,y:p.y+top});
+      }
+    }
+    return suppress(points);
+  }
   // Verify small white-tablet candidates against the solid interiors of
   // ordinary tablets in this image. Do not apply this rule to colored mixtures.
   function verifyWhiteInteriors(source,points){
@@ -111,8 +130,8 @@
   }
   // A stale photo's result is discarded by the UI; serialize inference so
   // repeated photo/mode changes never run the same WASM session concurrently.
-  let pending=Promise.resolve(),latest=0,lastSource,lastFast,lastPoints;
-  window.PillObjectDetector={detect(source,{fast=false,confidence=.5}={}){
+  let pending=Promise.resolve(),latest=0,lastSource,lastFast,lastDetailed,lastPoints;
+  window.PillObjectDetector={detect(source,{fast=false,detailed=false,confidence=.5}={}){
     const threshold=Number.isFinite(confidence)?Math.max(.12,Math.min(.8,confidence)):.5;
     const select=points=>{
       const accepted=points.filter(p=>p.score>=threshold).map(p=>({...p}));
@@ -142,9 +161,9 @@
       if(request!==latest)return [];
       // The input canvas is immutable; return copies so manual edits cannot
       // alter the cached automatic results used by the reset button.
-      if(source===lastSource&&fast===lastFast&&lastPoints)return select(lastPoints);
-      const points=verifyWhiteInteriors(source,await detect(source,fast));
-      lastSource=source;lastFast=fast;lastPoints=points;
+      if(source===lastSource&&fast===lastFast&&detailed===lastDetailed&&lastPoints)return select(lastPoints);
+      const points=verifyWhiteInteriors(source,await detectDetailed(source,fast,detailed));
+      lastSource=source;lastFast=fast;lastDetailed=detailed;lastPoints=points;
       return select(points);
     });
     pending=run.catch(()=>{});return run;
