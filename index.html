@@ -60,7 +60,7 @@
     <p class="foot">此工具只協助整理候選資料；訂購與調劑前仍須由人員核對原始處方、健保碼、品項和數量。支援 JPG、PNG 及手機瀏覽器能讀取的照片格式。</p>
   </section>
   <section class="card" id="pill-counter">
-    <h2>4. 拍照數藥錠（測試版 r24）</h2>
+    <h2>4. 拍照數藥錠（測試版 r25）</h2>
     <p class="hint">將藥錠分開平放、四周留空，從正上方拍照。系統在照片上逐顆標記；相接、重疊、反光、透明或與背景同色的藥錠仍可能算錯，請逐一核對標記。</p>
     <div class="actions">
       <label class="button" for="pillCamera">📷 拍藥錠</label><input class="hidden-input" id="pillCamera" type="file" accept="image/*" capture="environment">
@@ -74,8 +74,10 @@
       <label>最小面積 <input id="pillMinArea" type="range" min="25" max="2000" step="25" value="150"><output id="pillMinAreaValue">150</output></label>
     </div>
     <p class="hint">AI 模式會自動判斷完整藥錠或膠囊，雙色不分開計數；橘色點是信心較低的候選，請優先核對。標準模型約 39 MB；快速模型約 5 MB，但較容易漏判或重複，需人工核對。支援快取時模型會留在瀏覽器供下次使用，照片不會上傳。AI 模式可直接點標記刪除、點空白補一顆；樣本校準、背景差異與最小面積僅適用於舊版模式。自動結果不準時，可調整模式、背景差異及最小面積，或按「圈選一顆校準」，依序點一顆完整藥錠的左上角、右下角。校準後仍可點標記刪除、點空白補上一顆。金屬盤上的白色藥錠可選「白色藥錠／金屬藥盤」。重疊的藥粒仍需手動核對。</p>
-    <p class="hint">r24：新增雙色膠囊金屬倒影篩選，仍需人工核對。彩色補抓改為每個連通核心最多一個候選，減少雙色膠囊多重標記；相接的漏判仍須人工補點。預設使用精細 AI，將照片分區放大後辨識，合併重複標記；需要較久時間。預設開啟「補抓彩色藥錠」，針對模型漏判的彩色藥錠加入橘色候選，並替標記編號方便核對。顏色補抓不受 AI 門檻控制，可取消勾選比較純 AI 結果；有色背景、相接及雙色膠囊仍可能造成誤判。AI 門檻往左：補抓較低信心候選，可能增加誤判；往右：減少誤判，可能漏算。同張照片調整門檻不需重跑模型。預設門檻為 50%，減少低信心誤判；新增白色藥錠實心區域檢查與盤緣反光篩選：同類藥粒數量足夠時，排除明顯過小及偏小細長的候選；混合尺寸藥粒仍可能漏判，請核對並補點。若漏算，可調低門檻或點照片補點。尺寸偏小但保留的候選會以橘點提醒。</p>
+    <p class="hint">r25：可框選藥盤內部排除盤緣倒影。新增雙色膠囊金屬倒影篩選，仍需人工核對。彩色補抓改為每個連通核心最多一個候選，減少雙色膠囊多重標記；相接的漏判仍須人工補點。預設使用精細 AI，將照片分區放大後辨識，合併重複標記；需要較久時間。預設開啟「補抓彩色藥錠」，針對模型漏判的彩色藥錠加入橘色候選，並替標記編號方便核對。顏色補抓不受 AI 門檻控制，可取消勾選比較純 AI 結果；有色背景、相接及雙色膠囊仍可能造成誤判。AI 門檻往左：補抓較低信心候選，可能增加誤判；往右：減少誤判，可能漏算。同張照片調整門檻不需重跑模型。預設門檻為 50%，減少低信心誤判；新增白色藥錠實心區域檢查與盤緣反光篩選：同類藥粒數量足夠時，排除明顯過小及偏小細長的候選；混合尺寸藥粒仍可能漏判，請核對並補點。若漏算，可調低門檻或點照片補點。尺寸偏小但保留的候選會以橘點提醒。</p>
     <label>點照片操作 <select id="pillEditMode"><option value="auto">自動補點／刪點</option><option value="add">只補點（適合相鄰藥錠）</option><option value="remove">只刪點</option></select></label>
+    <div class="actions"><button id="pillRegion" class="secondary" type="button" disabled>圈選藥盤內部</button><button id="pillRegionDone" type="button" hidden>完成圈選</button><button id="pillRegionClear" class="light" type="button" hidden>取消／清除圈選</button></div>
+    <p class="hint">沿金屬盤內緣點選至少三個角或邊界點（可多點），排除反光盤緣；只計算範圍內的候選中心。不要切掉真實藥粒中心。可放棄圈選或手動補點。</p>
     <p id="pillMessage" role="status" aria-live="polite">尚未選擇藥錠照片。</p>
     <canvas class="pill-preview" id="pillPreview" hidden aria-label="藥錠照片與計數標記"></canvas>
     <p class="pill-count" id="pillCount">— 顆</p>
@@ -92,7 +94,7 @@
   </section>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
-<script src="pill-detector.js?v=r24"></script>
+<script src="pill-detector.js?v=r25"></script>
 <script>
 (() => {
   'use strict';
@@ -491,16 +493,32 @@
     }
     return result;
   }
+  let pillRegion=[],regionDraft=null;
+  function insideRegion(p,polygon){
+    if(polygon.length<3)return true;
+    let inside=false;
+    for(let i=0,j=polygon.length-1;i<polygon.length;j=i++){
+      const a=polygon[i],b=polygon[j];
+      if((a.y>p.y)!==(b.y>p.y) && p.x<(b.x-a.x)*(p.y-a.y)/(b.y-a.y)+a.x)inside=!inside;
+    }
+    return inside;
+  }
+  function regionFilter(points){return points.filter(p=>insideRegion(p,pillRegion));}
   function drawPills(){
     if(!pillSource)return;const canvas=$('pillPreview'),ctx=canvas.getContext('2d');
     canvas.width=pillSource.width;canvas.height=pillSource.height;ctx.drawImage(pillSource,0,0);
+    const polygon=regionDraft||pillRegion;
+    if(polygon.length){ctx.save();ctx.strokeStyle='#ffd34d';ctx.lineWidth=3;ctx.setLineDash([7,4]);ctx.beginPath();polygon.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));if(!regionDraft)ctx.closePath();ctx.stroke();ctx.setLineDash([]);for(const p of polygon){ctx.beginPath();ctx.arc(p.x,p.y,5,0,Math.PI*2);ctx.fillStyle='#ffd34d';ctx.fill();}ctx.restore();}
+    $('pillRegion').disabled=Boolean(regionDraft)||pillAnalyzing;
+    $('pillRegionDone').hidden=!regionDraft;$('pillRegionDone').disabled=!regionDraft||regionDraft.length<3;
+    $('pillRegionClear').hidden=!regionDraft&&!pillRegion.length;
     const radius=Math.max(3,canvas.width*.0075);
     pillMarkers.forEach((point,index)=>{ctx.beginPath();ctx.arc(point.x,point.y,radius,0,Math.PI*2);ctx.fillStyle=point.uncertain?'#ee9800':'#00c878';ctx.fill();ctx.lineWidth=Math.max(.75,canvas.width*.001);ctx.strokeStyle='rgba(255,255,255,.7)';ctx.stroke();ctx.font=`bold ${Math.max(10,canvas.width*.018)}px sans-serif`;ctx.lineWidth=Math.max(2,canvas.width*.003);ctx.strokeStyle='rgba(0,0,0,.8)';ctx.strokeText(String(index+1),point.x+radius+2,point.y-radius);ctx.fillStyle='#fff';ctx.fillText(String(index+1),point.x+radius+2,point.y-radius);});
     $('pillCount').textContent=`${pillMarkers.length} 顆`;$('pillCsv').disabled=false;$('pillReset').disabled=false;$('pillCalibrate').disabled=false;$('pillUndo').disabled=pillHistory.length===0;canvas.hidden=false;
   }
   let pillAnalysisId=0,pillAnalyzing=false;
   async function analyzePills(){
-    if(!pillSource)return;sampleMode=false;sampleCorner=null;$('pillCancelSample').hidden=true;pillCalibration='自動候選，待人工核對';const {width,height}=pillSource,ctx=pillSource.getContext('2d',{willReadFrequently:true});
+    if(!pillSource)return;regionDraft=null;sampleMode=false;sampleCorner=null;$('pillCancelSample').hidden=true;pillCalibration='自動候選，待人工核對';const {width,height}=pillSource,ctx=pillSource.getContext('2d',{willReadFrequently:true});
     const analysisId=++pillAnalysisId,source=pillSource,fast=$('pillMode').value==='ai-fast';
     if(['ai-detail','ai','ai-fast'].includes($('pillMode').value)){
       pillAnalyzing=true;pillMarkers=[];pillHistory=[];drawPills();
@@ -510,19 +528,19 @@
         let markers=await PillObjectDetector.detect(source,{fast:$('pillMode').value==='ai-fast',detailed:$('pillMode').value==='ai-detail',confidence:Number($('pillConfidence').value)/100});
         if(analysisId!==pillAnalysisId)return;
         if($('pillColorAssist').checked)markers=supplementColoredPills(ctx.getImageData(0,0,width,height).data,width,height,markers);
-        pillMarkers=markers;pillCalibration=fast?'快速 AI 候選，較易漏判，待人工核對':'AI 整顆辨識候選，待人工核對';pillHistory=[];drawPills();
+        markers=regionFilter(markers);pillMarkers=markers;pillCalibration=fast?'快速 AI 候選，較易漏判，待人工核對':'AI 整顆辨識候選，待人工核對';pillHistory=[];drawPills();
         const unsure=markers.filter(p=>p.uncertain).length;
         pillStatus((fast?'快速模式較易漏判；需要時請改用標準模式複核。':'')+'找到 '+markers.length+' 個候選；'+(unsure?'其中 '+unsure+' 個橘色點信心較低或尺寸偏小，請檢查是否為藥錠、重複或誤判。':'')+(markers.some(p=>p.origin==='color')?'已補抓 '+markers.filter(p=>p.origin==='color').length+' 個彩色候選（橘點）。':'')+'每個編號代表一個候選物件，請逐顆核對，尤其是相接或重疊處。');
       }catch(err){
         if(analysisId!==pillAnalysisId)return;
         pillMarkers=[];drawPills();$('pillCount').textContent='— 顆';$('pillCsv').disabled=true;
         pillStatus('AI 辨識未完成：'+String(err.message||err)+'。可重新計算，或改用舊版模式／手動點選；未完成不代表 0 顆。');
-      }finally{if(analysisId===pillAnalysisId){pillAnalyzing=false;$('pillCalibrate').disabled=false;$('pillReset').disabled=false;}}
+      }finally{if(analysisId===pillAnalysisId){pillAnalyzing=false;$('pillRegion').disabled=false;$('pillCalibrate').disabled=false;$('pillReset').disabled=false;}}
       return;
     }
     pillAnalyzing=false;
     pillMarkers=findPills(ctx.getImageData(0,0,width,height).data,width,height,Number($('pillThreshold').value),Number($('pillMinArea').value));
-    const uncertain=pillMarkers.uncertain||0;
+    const uncertain=pillMarkers.uncertain||0; pillMarkers=regionFilter(pillMarkers);
     pillHistory=[];drawPills();pillStatus(`找到 ${pillMarkers.length} 個候選標記，尚未核對。${uncertain?'其中 '+uncertain+' 處面積偏大，請檢查是否有藥錠相接。':''}請逐顆對照照片及實物；反光、陰影、相接與重疊可能漏判或誤判。`);
   }
   function loadPillPhoto(file){return new Promise((resolve,reject)=>{
@@ -532,7 +550,7 @@
   });}
   async function selectPillPhoto(file){
     if(!file)return;pillStatus('正在讀取照片…');
-    try{if(file.size>25*1024*1024)throw Error('照片超過 25 MB，請縮小後再試。');const nextSource=await loadPillPhoto(file);pillSource=nextSource;pillFilename=file.name;$('pillNote').value='';analyzePills();}
+    try{if(file.size>25*1024*1024)throw Error('照片超過 25 MB，請縮小後再試。');const nextSource=await loadPillPhoto(file);pillSource=nextSource;pillRegion=[];regionDraft=null;pillFilename=file.name;$('pillNote').value='';analyzePills();}
     catch(err){pillStatus(String(err.message||err));}
     $('pillCamera').value='';$('pillGallery').value='';
   }
@@ -630,6 +648,7 @@ function detectSampleMatches(a,w,h,major,minor,polarity=1,refX=0,refY=0){
   $('pillPreview').addEventListener('click',e=>{
     if(!pillSource||pillAnalyzing)return;const canvas=$('pillPreview'),rect=canvas.getBoundingClientRect();
     const x=(e.clientX-rect.left)*canvas.width/rect.width,y=(e.clientY-rect.top)*canvas.height/rect.height;
+    if(regionDraft){regionDraft.push({x,y});drawPills();pillStatus('已選 '+regionDraft.length+' 個邊界點，至少三點後按完成圈選。');return;}
     if(sampleMode){sampleClick(x,y);return;}
     const radius=Math.max(18,canvas.width*.025);
     let index=-1,nearest=radius**2;
@@ -640,6 +659,9 @@ function detectSampleMatches(a,w,h,major,minor,polarity=1,refX=0,refY=0){
     pillHistory.push(pillMarkers.map(p=>({...p})));
     if(editMode!=='add' && index>=0)pillMarkers.splice(index,1);else pillMarkers.push({x,y});pillCalibration='手動修正標記，待人工核對';drawPills();pillStatus(`手動修正為 ${pillMarkers.length} 顆。請對照實物核對。`);
   });
+  $('pillRegion').onclick=()=>{if(!pillSource||pillAnalyzing)return;sampleMode=false;sampleCorner=null;$('pillCancelSample').hidden=true;regionDraft=[];drawPills();pillStatus('請沿藥盤內緣依序點選，避開反光邊緣。');};
+  $('pillRegionDone').onclick=()=>{if(!regionDraft||regionDraft.length<3)return; if(pillHistory.length&&!confirm('重新辨識會取代手動標記，繼續嗎？'))return; pillRegion=regionDraft;regionDraft=null;analyzePills();};
+  $('pillRegionClear').onclick=()=>{if(regionDraft){regionDraft=null;drawPills();pillStatus('已取消本次圈選。');return;}if(pillAnalyzing)return;if(pillHistory.length&&!confirm('清除範圍會重新辨識，取代手動標記，繼續嗎？'))return;pillRegion=[];analyzePills();};
   $('pillUndo').onclick=()=>{if(!pillHistory.length)return;pillMarkers=pillHistory.pop();drawPills();pillStatus(`已復原，目前 ${pillMarkers.length} 顆。`);};
   $('pillCsv').onclick=()=>{if(!pillSource)return;downloadCSV(`數藥記錄_${stamp()}.csv`,['檔名','藥品備註','顆數','時間','狀態'],[{'檔名':pillFilename,'藥品備註':$('pillNote').value.trim(),'顆數':pillMarkers.length,'時間':new Date().toLocaleString('zh-TW'),'狀態':pillCalibration}]);};
   render();
