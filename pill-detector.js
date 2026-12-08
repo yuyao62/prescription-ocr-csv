@@ -128,6 +128,40 @@
       return solid>=.65;
     });
   }
+  // Reject a compressed, dark mirror image immediately beside a bright two-tone
+  // capsule. Require a matching color and a nearby full-size real object;
+  // never reject objects based solely on darkness or proximity to the tray rim.
+  function rejectCapsuleReflections(source,points){
+    const capsules=points.filter(p=>p.kind==='capsule' && p.score>=.5);
+    if(capsules.length<5)return points;
+    const areas=capsules.map(p=>p.area).sort((a,b)=>a-b),typical=areas[Math.floor(areas.length/2)];
+    const {data}=source.getContext('2d',{willReadFrequently:true}).getImageData(0,0,source.width,source.height);
+    const stats=p=>{
+      let bright=0,dark=0,n=0,colored=0,channels=[0,0,0];
+      for(let j=1;j<=9;j++)for(let i=1;i<=9;i++){
+        const x=Math.min(source.width-1,Math.max(0,Math.round(p.x0+(p.x1-p.x0)*i/10)));
+        const y=Math.min(source.height-1,Math.max(0,Math.round(p.y0+(p.y1-p.y0)*j/10)));
+        const k=(y*source.width+x)*4,r=data[k],g=data[k+1],b=data[k+2],hi=Math.max(r,g,b),lo=Math.min(r,g,b);
+        n++;if(lo>135 && hi-lo<55)bright++;if(hi<105)dark++;
+        if(hi-lo>20 && (hi-lo)/Math.max(1,hi)>.32){colored++;channels[0]+=r/hi;channels[1]+=g/hi;channels[2]+=b/hi;}
+      }
+      return {bright:bright/n,dark:dark/n,colored:colored/n,hue:channels.map(v=>v/Math.max(1,colored))};
+    };
+    const info=new Map(points.map(p=>[p,stats(p)]));
+    return points.filter(p=>{
+      const a=info.get(p),w=p.x1-p.x0,h=p.y1-p.y0;
+      if(p.area>typical*.8 || a.bright>.10 || a.dark<.30 || a.colored<.08)return true;
+      return !capsules.some(q=>{
+        if(q===p || q.area<typical*.7 || q.area<p.area*1.45)return false;
+        const b=info.get(q),qw=q.x1-q.x0,qh=q.y1-q.y0;
+        if(b.bright<.20 || b.colored<.15 || a.dark<b.dark+.15)return false;
+        if(Math.hypot(...a.hue.map((v,i)=>v-b.hue[i]))>.36)return false;
+        const nearHorizontal=qw>qh*1.35 && h<qh*.85 && Math.abs(p.x-q.x)<qw*.25 && Math.abs(p.y-q.y)<qh*1.15;
+        const nearVertical=qh>qw*1.35 && w<qw*.85 && Math.abs(p.y-q.y)<qh*.25 && Math.abs(p.x-q.x)<qw*1.15;
+        return nearHorizontal || nearVertical;
+      });
+    });
+  }
   // A stale photo's result is discarded by the UI; serialize inference so
   // repeated photo/mode changes never run the same WASM session concurrently.
   let pending=Promise.resolve(),latest=0,lastSource,lastFast,lastDetailed,lastPoints;
@@ -162,7 +196,7 @@
       // The input canvas is immutable; return copies so manual edits cannot
       // alter the cached automatic results used by the reset button.
       if(source===lastSource&&fast===lastFast&&detailed===lastDetailed&&lastPoints)return select(lastPoints);
-      const points=verifyWhiteInteriors(source,await detectDetailed(source,fast,detailed));
+      const points=rejectCapsuleReflections(source,verifyWhiteInteriors(source,await detectDetailed(source,fast,detailed)));
       lastSource=source;lastFast=fast;lastDetailed=detailed;lastPoints=points;
       return select(points);
     });
