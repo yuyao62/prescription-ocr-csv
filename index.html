@@ -60,7 +60,7 @@
     <p class="foot">此工具只協助整理候選資料；訂購與調劑前仍須由人員核對原始處方、健保碼、品項和數量。支援 JPG、PNG 及手機瀏覽器能讀取的照片格式。</p>
   </section>
   <section class="card" id="pill-counter">
-    <h2>4. 拍照數藥錠（測試版 r21）</h2>
+    <h2>4. 拍照數藥錠（測試版 r23）</h2>
     <p class="hint">將藥錠分開平放、四周留空，從正上方拍照。系統在照片上逐顆標記；相接、重疊、反光、透明或與背景同色的藥錠仍可能算錯，請逐一核對標記。</p>
     <div class="actions">
       <label class="button" for="pillCamera">📷 拍藥錠</label><input class="hidden-input" id="pillCamera" type="file" accept="image/*" capture="environment">
@@ -74,7 +74,7 @@
       <label>最小面積 <input id="pillMinArea" type="range" min="25" max="2000" step="25" value="150"><output id="pillMinAreaValue">150</output></label>
     </div>
     <p class="hint">AI 模式會自動判斷完整藥錠或膠囊，雙色不分開計數；橘色點是信心較低的候選，請優先核對。標準模型約 39 MB；快速模型約 5 MB，但較容易漏判或重複，需人工核對。支援快取時模型會留在瀏覽器供下次使用，照片不會上傳。AI 模式可直接點標記刪除、點空白補一顆；樣本校準、背景差異與最小面積僅適用於舊版模式。自動結果不準時，可調整模式、背景差異及最小面積，或按「圈選一顆校準」，依序點一顆完整藥錠的左上角、右下角。校準後仍可點標記刪除、點空白補上一顆。金屬盤上的白色藥錠可選「白色藥錠／金屬藥盤」。重疊的藥粒仍需手動核對。</p>
-    <p class="hint">r22：預設使用精細 AI，將照片分區放大後辨識，合併重複標記；需要較久時間。預設開啟「補抓彩色藥錠」，針對模型漏判的彩色藥錠加入橘色候選，並替標記編號方便核對。顏色補抓不受 AI 門檻控制，可取消勾選比較純 AI 結果；有色背景、相接及雙色膠囊仍可能造成誤判。AI 門檻往左：補抓較低信心候選，可能增加誤判；往右：減少誤判，可能漏算。同張照片調整門檻不需重跑模型。預設門檻為 50%，減少低信心誤判；新增白色藥錠實心區域檢查與盤緣反光篩選：同類藥粒數量足夠時，排除明顯過小及偏小細長的候選；混合尺寸藥粒仍可能漏判，請核對並補點。若漏算，可調低門檻或點照片補點。尺寸偏小但保留的候選會以橘點提醒。</p>
+    <p class="hint">r23：彩色補抓改為每個連通核心最多一個候選，減少雙色膠囊多重標記；相接的漏判仍須人工補點。預設使用精細 AI，將照片分區放大後辨識，合併重複標記；需要較久時間。預設開啟「補抓彩色藥錠」，針對模型漏判的彩色藥錠加入橘色候選，並替標記編號方便核對。顏色補抓不受 AI 門檻控制，可取消勾選比較純 AI 結果；有色背景、相接及雙色膠囊仍可能造成誤判。AI 門檻往左：補抓較低信心候選，可能增加誤判；往右：減少誤判，可能漏算。同張照片調整門檻不需重跑模型。預設門檻為 50%，減少低信心誤判；新增白色藥錠實心區域檢查與盤緣反光篩選：同類藥粒數量足夠時，排除明顯過小及偏小細長的候選；混合尺寸藥粒仍可能漏判，請核對並補點。若漏算，可調低門檻或點照片補點。尺寸偏小但保留的候選會以橘點提醒。</p>
     <label>點照片操作 <select id="pillEditMode"><option value="auto">自動補點／刪點</option><option value="add">只補點（適合相鄰藥錠）</option><option value="remove">只刪點</option></select></label>
     <p id="pillMessage" role="status" aria-live="polite">尚未選擇藥錠照片。</p>
     <canvas class="pill-preview" id="pillPreview" hidden aria-label="藥錠照片與計數標記"></canvas>
@@ -92,7 +92,7 @@
   </section>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
-<script src="pill-detector.js?v=r22"></script>
+<script src="pill-detector.js?v=r23"></script>
 <script>
 (() => {
   'use strict';
@@ -262,7 +262,7 @@
   let pillSource=null, pillFilename='', pillMarkers=[], pillHistory=[], sampleMode=false, sampleCorner=null, pillCalibration='自動候選，待人工核對';
   const pillStatus=s=>{$('pillMessage').textContent=s;};
   function median(values){values.sort((a,b)=>a-b);return values[Math.floor(values.length/2)]||0;}
-  function findColoredPills(image,width,height,minArea,threshold){
+  function findColoredPills(image,width,height,minArea,threshold,conservative=false){
     // Saturated tablets must remain visible even when auto selects a metal tray.
     // Erode the color mask to break narrow contacts and discard colored specks.
     const size=width*height,mask=new Uint8Array(size),core=new Uint8Array(size);
@@ -300,6 +300,9 @@
         for(const p of ranked){const r=distance[p],x=p%width,y=Math.floor(p/width);
           if(r<Math.max(radius+1,largest*.65))break;
           if(centers.every(q=>Math.hypot(x-q.x,y-q.y)>1.3*Math.max(r,q.r)))centers.push({x,y,r});
+          // In AI supplement mode, one connected color core is one candidate.
+          // Multiple peaks within the red half of a capsule are not separate pills.
+          if(conservative && centers.length)break;
         }
         for(const q of centers)points.push({x:q.x,y:q.y,area:Math.PI*q.r*q.r,colored:true});
       }
@@ -464,14 +467,14 @@
     return merged;
   }
   // Color cores supplement model misses; they are candidates, never confirmed counts.
-  // Preserve a whole capsule box, and match cores to AI points one-to-one so
-  // adjacent tablets do not collapse into one candidate during fusion.
+  // Preserve whole AI objects and suppress redundant color cores.
+  // Color-only connected regions are conservative candidates requiring review.
   function supplementColoredPills(image,width,height,markers){
-    const cores=findColoredPills(image,width,height,Math.max(40,width*height*.0003),58);
+    const cores=findColoredPills(image,width,height,Math.max(40,width*height*.0003),58,true);
     if(cores.length<3)return markers;
     const typical=median(cores.map(p=>p.area));
     const colored=cores.filter(p=>p.area>=typical*.35 && p.area<=typical*3);
-    const used=new Set(),result=markers.map(p=>({...p}));
+    const result=markers.map(p=>({...p}));
     for(const p of colored){
       const radius=Math.sqrt(p.area/Math.PI);
       // Multicolored capsules must remain one object even with multiple cores.
@@ -479,9 +482,11 @@
       let best=-1,distance=Infinity;
       markers.forEach((q,i)=>{
         const d=Math.hypot(p.x-q.x,p.y-q.y);
-        if(!used.has(i) && d<radius*1.7 && d<distance){best=i;distance=d;}
+        if(d<radius*1.7 && d<distance){best=i;distance=d;}
       });
-      if(best>=0){used.add(best);continue;}
+      if(best>=0)continue;
+      // Reject overlapping color-only cores; keep separated neighboring pills.
+      if(result.some(q=>q.origin==='color' && Math.hypot(p.x-q.x,p.y-q.y)<1.1*(radius+Math.sqrt(q.area/Math.PI))))continue;
       result.push({...p,uncertain:true,origin:'color'});
     }
     return result;
